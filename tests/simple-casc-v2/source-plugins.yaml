@@ -1,0 +1,5 @@
+plugins:
+- id: envinject
+- id: git-client
+- id: my-custom-plugin
+  url: https://artifacts.acme.test/my-custom-plugin/1.0/my-custom-plugin.jpi
