@@ -18,5 +18,5 @@ cd "$(cd "$(dirname "$0")" && pwd)"
     -l 'nexus3' \
     -U 'https://nexus.example.com/repository/plugins' \
     -k 'my-repo-cred' \
-    -n '${REPO_USER}' \
-    -P '${REPO_PASSWORD}'
+    -n "\${REPO_USER}" \
+    -P "\${REPO_PASSWORD}"

@@ -16,5 +16,5 @@ cd "$(cd "$(dirname "$0")" && pwd)"
     -G "actual/plugins-minimal.yaml" \
     -D 'http://plugin-catalog/plugins/PNAME/PVERSION/PNAME.hpi' \
     -k 'my-url-cred' \
-    -n '${REPO_USER}' \
-    -P '${REPO_PASSWORD}'
+    -n "\${REPO_USER}" \
+    -P "\${REPO_PASSWORD}"
