@@ -1,0 +1,15 @@
+type: "plugin-catalog"
+version: "1"
+name: "my-plugin-catalog"
+displayName: "My Plugin Catalog"
+configurations:
+  - description: "These are Non-CAP plugins for version 2.387.3.5"
+    prerequisites:
+      productVersion: "[2.387.3.5]"
+    includePlugins:
+      my-custom-plugin:
+        url: "https://artifacts.acme.test/my-custom-plugin/1.0/my-custom-plugin.jpi"
+      envinject:
+        version: "2.908.v66a_774b_31d93"
+      envinject-api:
+        version: "1.199.v3ce31253ed13"

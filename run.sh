@@ -30,6 +30,18 @@ export PLUGIN_CATALOG_DISPLAY_NAME_OFFLINE="${PLUGIN_CATALOG_DISPLAY_NAME} (offl
 PLUGIN_CATALOG_OFFLINE_EXEC_HOOK="${PLUGIN_CATALOG_OFFLINE_EXEC_HOOK:-}"
 PLUGIN_YAML_INCLUDE_HEADER="${PLUGIN_YAML_INCLUDE_HEADER:-1}"
 PLUGIN_YAML_COMMENTS_STYLE="${PLUGIN_YAML_COMMENTS_STYLE:-line}"
+PLUGIN_YAML_INCLUDE_URLS="${PLUGIN_YAML_INCLUDE_URLS:-0}"
+CASC_VERSION="${CASC_VERSION:-1}"
+CASC_CREDENTIAL_ID="${CASC_CREDENTIAL_ID:-}"
+CASC_CREDENTIAL_USER="${CASC_CREDENTIAL_USER:-}"
+CASC_CREDENTIAL_PASSWORD="${CASC_CREDENTIAL_PASSWORD:-}"
+CASC_CREDENTIAL_TOKEN="${CASC_CREDENTIAL_TOKEN:-}"
+CASC_PLUGIN_CREDENTIALS_ID="${CASC_PLUGIN_CREDENTIALS_ID:-}"
+CASC_REPOSITORY_ID="${CASC_REPOSITORY_ID:-}"
+CASC_REPOSITORY_LAYOUT="${CASC_REPOSITORY_LAYOUT:-}"
+CASC_REPOSITORY_URL="${CASC_REPOSITORY_URL:-}"
+CASC_REPOSITORY_CREDENTIALS_ID="${CASC_REPOSITORY_CREDENTIALS_ID:-}"
+CASC_REPOS_CREDS_FILE="${CASC_REPOS_CREDS_FILE:-}"
 CURRENT_DIR=$(pwd)
 TARGET_BASE_DIR="${TARGET_BASE_DIR:="${CURRENT_DIR}/target"}"
 CACHE_BASE_DIR="${CACHE_BASE_DIR:="${CURRENT_DIR}/.cache"}"
@@ -89,13 +101,40 @@ Usage: ${0##*/} -v <CI_VERSION> [OPTIONS]
     -A          Use 'src' plugins as the source list when calculating dependencies.
     -s          Create a MINIMAL plugin list (auto-removing bootstrap and dependencies)
     -S          Enable CVE check against plugins (added to metadata)
+    -u          Include each plugin's download URL as metadata comment in the plugins.yaml
+                    (same as PLUGIN_YAML_INCLUDE_URLS=1)
+    -2          Generate plugins.yaml for CloudBees CasC 2.0 plugin management
+                    (same as CASC_VERSION=2; adds 'url' field for 3rd party plugins using -D or UC URL)
+    -r ID       CasC 2.0 repository ID (sets CASC_REPOSITORY_ID)
+                    When set without -D, 3rd party plugins use Maven GAV (groupId, version, repositoryId)
+    -l LAYOUT   CasC 2.0 repository layout: artifactory, nexus2, nexus3 (sets CASC_REPOSITORY_LAYOUT)
+    -U URL      CasC 2.0 repository URL (sets CASC_REPOSITORY_URL)
+    -k ID       CasC 2.0 credential ID (sets CASC_CREDENTIAL_ID)
+                    Links credentialsId to the repository (-r) and/or direct plugin URLs
+    -K ID       CasC 2.0 credential ID for direct-URL plugins only (sets CASC_PLUGIN_CREDENTIALS_ID)
+                    Overrides -k on plugins using 'url:' (useful when combining -r and URL-only plugins)
+    -n USER     CasC 2.0 credential username (sets CASC_CREDENTIAL_USER; e.g. '\${REPO_USER}')
+    -P PASS     CasC 2.0 credential password (sets CASC_CREDENTIAL_PASSWORD; e.g. '\${REPO_PASSWORD}')
+    -T TOKEN    CasC 2.0 credential access token (sets CASC_CREDENTIAL_TOKEN; e.g. '\${REPO_TOKEN}')
+    -E FILE     YAML file with 'repositories' and/or 'credentials' sections to include in CasC 2.0 plugins.yaml
 
     -R          Refresh the downloaded update center jsons (no-cache)
     -V          Verbose logging (for debugging purposes)
 
 Environment variables (non-exclusive list):
 
-    PLUGIN_YAML_CUSTOM_HEADER - overwrites the boiler header in the plugins.yaml
+    CASC_VERSION                   - CloudBees CasC version format (1 or 2, defaults to $CASC_VERSION)
+    CASC_REPOSITORY_ID             - CasC 2.0 repository ID
+    CASC_REPOSITORY_LAYOUT         - CasC 2.0 repository layout (artifactory, nexus2, nexus3)
+    CASC_REPOSITORY_URL            - CasC 2.0 repository URL
+    CASC_REPOSITORY_CREDENTIALS_ID - Override credentialsId for the repository (defaults to CASC_CREDENTIAL_ID)
+    CASC_CREDENTIAL_ID             - CasC 2.0 credential ID
+    CASC_CREDENTIAL_USER           - CasC 2.0 credential username
+    CASC_CREDENTIAL_PASSWORD       - CasC 2.0 credential password
+    CASC_CREDENTIAL_TOKEN          - CasC 2.0 credential access token
+    CASC_PLUGIN_CREDENTIALS_ID     - Override credentialsId attached to direct-URL 3rd party plugins
+    CASC_REPOS_CREDS_FILE          - Path to YAML file containing repositories/credentials blocks
+    PLUGIN_YAML_CUSTOM_HEADER      - overwrites the boiler header in the plugins.yaml
     REFRESH_UC_MINUTES        - how long to cache the update center json (defaults to $REFRESH_UC_MINUTES)
     ADD_TS                    - adds timestamps to most of the output (from back in the day when performance was a problem)
 EOF
@@ -105,8 +144,38 @@ OPTIND=1
 # Resetting OPTIND is necessary if getopts was used previously in the script.
 # It is a good idea to make OPTIND local if you process options in a function.
 
-while getopts AiIhHv:xf:F:g:G:c:C:m:MNRp:sSt:VdD:e: opt; do
+while getopts 2AiIhHv:xf:F:g:G:c:C:m:MNRp:sSt:uVdD:e:k:K:n:P:T:r:l:U:E: opt; do
     case $opt in
+        2)
+            CASC_VERSION=2
+            ;;
+        k)
+            CASC_CREDENTIAL_ID=$OPTARG
+            ;;
+        K)
+            CASC_PLUGIN_CREDENTIALS_ID=$OPTARG
+            ;;
+        n)
+            CASC_CREDENTIAL_USER=$OPTARG
+            ;;
+        P)
+            CASC_CREDENTIAL_PASSWORD=$OPTARG
+            ;;
+        T)
+            CASC_CREDENTIAL_TOKEN=$OPTARG
+            ;;
+        r)
+            CASC_REPOSITORY_ID=$OPTARG
+            ;;
+        l)
+            CASC_REPOSITORY_LAYOUT=$OPTARG
+            ;;
+        U)
+            CASC_REPOSITORY_URL=$OPTARG
+            ;;
+        E)
+            CASC_REPOS_CREDS_FILE=$OPTARG
+            ;;
         h)
             show_help
             exit 0
@@ -187,6 +256,9 @@ while getopts AiIhHv:xf:F:g:G:c:C:m:MNRp:sSt:VdD:e: opt; do
         S)
             CHECK_CVES=1
             ;;
+        u)
+            PLUGIN_YAML_INCLUDE_URLS=1
+            ;;
         *)
             show_help >&2
             exit 1
@@ -199,6 +271,13 @@ shift "$((OPTIND-1))"   # Discard the options and sentinel --
 CHECK_CVES_STR=""
 if [ "${CHECK_CVES}" -eq 1 ]; then
   CHECK_CVES_STR="  cve - are there open security issues?
+"
+fi
+
+# PLUGIN_YAML_INCLUDE_URLS adds a 'url' annotation documenting the download url per plugin
+PLUGIN_YAML_INCLUDE_URLS_STR=""
+if [ "${PLUGIN_YAML_INCLUDE_URLS}" -eq 1 ]; then
+  PLUGIN_YAML_INCLUDE_URLS_STR="  url - the plugin's download url (appended to the metadata comment)
 "
 fi
 
@@ -334,6 +413,28 @@ prereqs() {
   fi
   [[ "$CI_TYPE" =~ ^(mm|oc|cm|oc-traditional)$ ]] || die "CI_TYPE '${CI_TYPE}' not recognised"
   [[ "$PLUGIN_SOURCE" =~ ^(all|src)$ ]] || die "PLUGIN_SOURCE '${PLUGIN_SOURCE}' not recognised. See usage."
+  [[ "$CASC_VERSION" =~ ^(1|2)$ ]] || die "CASC_VERSION '${CASC_VERSION}' not recognised. Must be 1 or 2."
+  if [ -n "${CASC_REPOSITORY_ID}${CASC_REPOSITORY_LAYOUT}${CASC_REPOSITORY_URL}${CASC_CREDENTIAL_ID}${CASC_CREDENTIAL_USER}${CASC_CREDENTIAL_PASSWORD}${CASC_CREDENTIAL_TOKEN}${CASC_PLUGIN_CREDENTIALS_ID}${CASC_REPOSITORY_CREDENTIALS_ID}${CASC_REPOS_CREDS_FILE}" ]; then
+    [ "${CASC_VERSION}" -eq 2 ] || die "Repository and credential options require CasC 2.0 mode (-2 or CASC_VERSION=2)."
+  fi
+  if [ -n "${CASC_REPOSITORY_URL}" ] || [ -n "${CASC_REPOSITORY_LAYOUT}" ]; then
+    [ -n "${CASC_REPOSITORY_ID}" ] || die "CASC_REPOSITORY_ID (-r) must be set when specifying repository URL (-U) or layout (-l)."
+  fi
+  if [ -n "${CASC_REPOSITORY_LAYOUT}" ]; then
+    [[ "$CASC_REPOSITORY_LAYOUT" =~ ^(artifactory|nexus2|nexus3)$ ]] || die "CASC_REPOSITORY_LAYOUT '${CASC_REPOSITORY_LAYOUT}' not recognised. Must be artifactory, nexus2, or nexus3."
+  fi
+  if [ -n "${CASC_CREDENTIAL_USER}" ] || [ -n "${CASC_CREDENTIAL_PASSWORD}" ] || [ -n "${CASC_CREDENTIAL_TOKEN}" ]; then
+    [ -n "${CASC_CREDENTIAL_ID}" ] || die "CASC_CREDENTIAL_ID (-k) must be set when specifying credential user (-n), password (-P), or token (-T)."
+  fi
+  if [ -n "${CASC_CREDENTIAL_TOKEN}" ] && { [ -n "${CASC_CREDENTIAL_USER}" ] || [ -n "${CASC_CREDENTIAL_PASSWORD}" ]; }; then
+    die "Cannot set both token (-T) and user/password (-n/-P) for the same credential."
+  fi
+  if { [ -n "${CASC_CREDENTIAL_USER}" ] && [ -z "${CASC_CREDENTIAL_PASSWORD}" ]; } || { [ -z "${CASC_CREDENTIAL_USER}" ] && [ -n "${CASC_CREDENTIAL_PASSWORD}" ]; }; then
+    die "Both CASC_CREDENTIAL_USER (-n) and CASC_CREDENTIAL_PASSWORD (-P) must be set together."
+  fi
+  if [ -n "${CASC_REPOS_CREDS_FILE}" ]; then
+    [ -f "${CASC_REPOS_CREDS_FILE}" ] || die "The repositories/credentials file '${CASC_REPOS_CREDS_FILE}' does not exist."
+  fi
 }
 
 setScriptVars() {
@@ -417,6 +518,7 @@ createTargetDirs() {
   TARGET_UC_ONLINE_ALL_WITH_URL="${TARGET_UC_ONLINE}.plugins.all-with-url.txt"
   TARGET_UC_ONLINE_ALL_WITH_SHA256="${TARGET_UC_ONLINE}.plugins.all-with-sha256.txt"
   TARGET_UC_ONLINE_ALL_WITH_VERSION="${TARGET_UC_ONLINE}.plugins.all-with-version.txt"
+  TARGET_UC_ONLINE_ALL_WITH_GAV="${TARGET_UC_ONLINE}.plugins.all-with-gav.txt"
   TARGET_UC_ONLINE_THIRD_PARTY_PLUGINS="${TARGET_UC_ONLINE}.tier.3rd-party.txt"
   TARGET_UC_ONLINE_DEPRECATED_PLUGINS="${TARGET_UC_ONLINE}.deprecated.txt"
   TARGET_OPTIONAL_DEPS="${TARGET_UC_ONLINE}.plugins.all.deps.optional.txt"
@@ -528,6 +630,26 @@ copyOrExtractMetaInformation() {
   fillTagArray "$ANNOTATION_CUSTOM_URL_PREFIX"
   fillTagArray "$ANNOTATION_CUSTOM_REQUIRES_PREFIX"
 
+  unset INPUT_PLUGIN_URL_ARR
+  declare -g -A INPUT_PLUGIN_URL_ARR
+  for p in $(yq -r '.plugins[] | select(has("url")) | .id' "$PLUGIN_YAML_PATH" | sort -u); do
+    local inputUrl
+    inputUrl=$(p="$p" yq -r '.plugins[] | select(.id == env(p)) | .url' "$PLUGIN_YAML_PATH" | head -n 1)
+    if [ -n "$inputUrl" ] && [ "$inputUrl" != "null" ]; then
+      INPUT_PLUGIN_URL_ARR["$p"]="$inputUrl"
+    fi
+  done
+
+  unset INPUT_PLUGIN_CREDENTIALS_ID_ARR
+  declare -g -A INPUT_PLUGIN_CREDENTIALS_ID_ARR
+  for p in $(yq -r '.plugins[] | select(has("credentialsId")) | .id' "$PLUGIN_YAML_PATH" | sort -u); do
+    local inputCredId
+    inputCredId=$(p="$p" yq -r '.plugins[] | select(.id == env(p)) | .credentialsId' "$PLUGIN_YAML_PATH" | head -n 1)
+    if [ -n "$inputCredId" ] && [ "$inputCredId" != "null" ]; then
+      INPUT_PLUGIN_CREDENTIALS_ID_ARR["$p"]="$inputCredId"
+    fi
+  done
+
   unset CATEGORY_SRC_ONLY_ARR
   declare -g -A CATEGORY_SRC_ONLY_ARR
   fillTagArrayFromLine 'src'
@@ -632,6 +754,8 @@ copyOrExtractMetaInformation() {
     "${TARGET_UC_ONLINE}" | sort > "${TARGET_OPTIONAL_DEPS}"
   jq -r '.plugins[]|"\(.name):\(.version)"' \
     "${TARGET_UC_ONLINE}" | sort > "${TARGET_UC_ONLINE_ALL_WITH_VERSION}"
+  jq -r '.plugins[]|"\(.name)|\(.gav // "")"' \
+    "${TARGET_UC_ONLINE}" | sort > "${TARGET_UC_ONLINE_ALL_WITH_GAV}"
   jq -r '.plugins[]|"\(.name)|\(.url)"' \
     "${TARGET_UC_ONLINE}" | sort > "${TARGET_UC_ONLINE_ALL_WITH_URL}"
   jq -r '.plugins[]|"\(.name):\(.sha256)"' \
@@ -686,6 +810,12 @@ copyOrExtractMetaInformation() {
       TARGET_UC_ONLINE_ALL_WITH_URL_ARR["$key"]=$value
   done < "$TARGET_UC_ONLINE_ALL_WITH_URL"
 
+  unset TARGET_UC_ONLINE_ALL_WITH_GAV_ARR
+  declare -g -A TARGET_UC_ONLINE_ALL_WITH_GAV_ARR
+  while IFS=\| read -r key value; do
+      TARGET_UC_ONLINE_ALL_WITH_GAV_ARR["$key"]=$value
+  done < "$TARGET_UC_ONLINE_ALL_WITH_GAV"
+
   if [ -n "${WITH_SHA256:-}" ]; then
     unset TARGET_UC_ONLINE_ALL_WITH_SHA256_ARR
     declare -g -A TARGET_UC_ONLINE_ALL_WITH_SHA256_ARR
@@ -693,6 +823,16 @@ copyOrExtractMetaInformation() {
         TARGET_UC_ONLINE_ALL_WITH_SHA256_ARR["$key"]=$value
     done < "$TARGET_UC_ONLINE_ALL_WITH_SHA256"
   fi
+
+  # For non-UC plugins declared in CasC 2.0 format (inline 'url:' without annotation),
+  # promote their inline url so static checks and catalog/plugins.yaml generation handle them.
+  for p in "${!INPUT_PLUGIN_URL_ARR[@]}"; do
+    if ! grep -qE "^${p}$" "${TARGET_UC_ONLINE_ALL}" && [ -z "${ANNOTATION_CUSTOM_URL_PREFIX_ARR[$p]-}" ]; then
+      info "Using inline url for non-UC plugin '$p' (${INPUT_PLUGIN_URL_ARR[$p]})"
+      ANNOTATION_CUSTOM_URL_PREFIX_ARR["$p"]="${INPUT_PLUGIN_URL_ARR[$p]}"
+      ANNOTATION_CUSTOM_PLUGINS_ARR["$p"]="$p"
+    fi
+  done
 }
 
 staticCheckOfRequiredPlugins() {
@@ -1039,6 +1179,99 @@ hasCustomAnnotation() {
   [ -n "${ANNOTATION_CUSTOM_PLUGINS_ARR[$1]-}" ]
 }
 
+# Merge a top-level array section (e.g. repositories, credentials) by .id from srcFile into targetFile.
+mergeSectionFromFile() {
+  local -r section=$1
+  local -r srcFile=$2
+  local -r targetFile=$3
+  [ -f "$srcFile" ] || return 0
+  if [ "true" = "$(s="$section" yq '. | has(env(s))' "$srcFile")" ]; then
+    # shellcheck disable=SC2016
+    s="$section" yq -i ea '(select(fileIndex == 0) | .[env(s)] // []) as $a | (select(fileIndex == 1) | .[env(s)] // []) as $b | select(fileIndex == 0) | .[env(s)] = (($a + $b) | reverse | unique_by(.id) | reverse)' "$targetFile" "$srcFile"
+  fi
+}
+
+# Format plugins.yaml for CloudBees CasC 2.0 plugin management (3rd-party URLs/GAVs, repositories, credentials).
+formatCasC2PluginsYaml() {
+  local -r targetFile="$TARGET_PLUGINS_YAML"
+  info "Formatting plugins.yaml for CloudBees CasC 2.0..."
+
+  # Preserve any repositories/credentials from input plugins.yaml and merge optional -E file
+  mergeSectionFromFile "repositories" "$TARGET_PLUGINS_YAML_ORIG" "$targetFile"
+  mergeSectionFromFile "credentials" "$TARGET_PLUGINS_YAML_ORIG" "$targetFile"
+  if [ -n "${CASC_REPOS_CREDS_FILE:-}" ]; then
+    mergeSectionFromFile "repositories" "$CASC_REPOS_CREDS_FILE" "$targetFile"
+    mergeSectionFromFile "credentials" "$CASC_REPOS_CREDS_FILE" "$targetFile"
+  fi
+
+  # Add/update credential entry from CLI/env options if credential fields are provided
+  if [ -n "${CASC_CREDENTIAL_ID:-}" ]; then
+    if [ -n "${CASC_CREDENTIAL_TOKEN:-}" ]; then
+      cid="$CASC_CREDENTIAL_ID" ctoken="$CASC_CREDENTIAL_TOKEN" \
+        yq -i '.credentials = (((.credentials // []) + [{"id": strenv(cid), "token": strenv(ctoken)}]) | reverse | unique_by(.id) | reverse)' "$targetFile"
+    elif [ -n "${CASC_CREDENTIAL_USER:-}" ] && [ -n "${CASC_CREDENTIAL_PASSWORD:-}" ]; then
+      cid="$CASC_CREDENTIAL_ID" cuser="$CASC_CREDENTIAL_USER" cpass="$CASC_CREDENTIAL_PASSWORD" \
+        yq -i '.credentials = (((.credentials // []) + [{"id": strenv(cid), "user": strenv(cuser), "password": strenv(cpass)}]) | reverse | unique_by(.id) | reverse)' "$targetFile"
+    fi
+  fi
+
+  # Add/update repository entry from CLI/env options, or validate reference to existing repository
+  if [ -n "${CASC_REPOSITORY_ID:-}" ]; then
+    if [ -n "${CASC_REPOSITORY_URL:-}" ]; then
+      local repoCredId="${CASC_REPOSITORY_CREDENTIALS_ID:-${CASC_CREDENTIAL_ID:-}}"
+      rid="$CASC_REPOSITORY_ID" rurl="$CASC_REPOSITORY_URL" \
+        yq -i '.repositories = (((.repositories // []) + [{"id": strenv(rid), "url": strenv(rurl)}]) | reverse | unique_by(.id) | reverse)' "$targetFile"
+      if [ -n "${CASC_REPOSITORY_LAYOUT:-}" ]; then
+        rid="$CASC_REPOSITORY_ID" rlayout="$CASC_REPOSITORY_LAYOUT" \
+          yq -i '(.repositories[] | select(.id == env(rid)).layout) = strenv(rlayout)' "$targetFile"
+      fi
+      if [ -n "$repoCredId" ]; then
+        rid="$CASC_REPOSITORY_ID" rcred="$repoCredId" \
+          yq -i '(.repositories[] | select(.id == env(rid)).credentialsId) = strenv(rcred)' "$targetFile"
+      fi
+    else
+      if [ "true" != "$(rid="$CASC_REPOSITORY_ID" yq '(.repositories // []) | any_c(.id == env(rid))' "$targetFile")" ]; then
+        die "Repository '${CASC_REPOSITORY_ID}' has no URL (-U) and was not found in existing 'repositories' sections."
+      fi
+    fi
+  fi
+
+  # Populate 3rd-party plugin entries with either Maven GAV (when repository mode is used without -D) or direct URL
+  local -x p
+  local gav groupId pluginVersion pluginCredId
+  for p in $(yq '.plugins[].id' "$targetFile"); do
+    if [[ -n "${THIRD_PARTY_PLUGIN_URLS_ARR[$p]-}" ]]; then
+      if [ -n "${CASC_REPOSITORY_ID:-}" ] && [ -z "${PLUGIN_CATALOG_OFFLINE_URL_BASE:-}" ] && [ -z "${ANNOTATION_CUSTOM_URL_PREFIX_ARR[$p]-}" ]; then
+        gav="${TARGET_UC_ONLINE_ALL_WITH_GAV_ARR[$p]-}"
+        if [ -n "$gav" ]; then
+          groupId="${gav%%:*}"
+          pluginVersion="${ANNOTATION_CUSTOM_VERSION_PREFIX_ARR[$p]:-${TARGET_UC_ONLINE_ALL_WITH_VERSION_ARR[$p]}}"
+          g="$groupId" v="$pluginVersion" r="$CASC_REPOSITORY_ID" \
+            yq -i 'with(.plugins[] | select(.id == env(p)); .groupId = strenv(g) | .version = strenv(v) | .repositoryId = strenv(r))' "$targetFile"
+          continue
+        else
+          warn "Plugin '$p' has no GAV in Update Center metadata; falling back to direct URL."
+        fi
+      fi
+
+      u="${THIRD_PARTY_PLUGIN_URLS_ARR[$p]}" yq -i '(.plugins[] | select(.id == env(p)).url) = strenv(u)' "$targetFile"
+      if [ -n "${WITH_SHA256:-}" ] && ! hasCustomAnnotation "$p" && [[ -n "${TARGET_UC_ONLINE_ALL_WITH_SHA256_ARR[$p]-}" ]]; then
+        s="${TARGET_UC_ONLINE_ALL_WITH_SHA256_ARR[$p]}" yq -i '(.plugins[] | select(.id == env(p)).sha256) = strenv(s)' "$targetFile"
+      fi
+      pluginCredId="${CASC_PLUGIN_CREDENTIALS_ID:-}"
+      if [ -z "$pluginCredId" ] && { [ -z "${CASC_REPOSITORY_ID:-}" ] || [ -n "${PLUGIN_CATALOG_OFFLINE_URL_BASE:-}" ]; }; then
+        pluginCredId="${CASC_CREDENTIAL_ID:-}"
+      fi
+      if [ -z "$pluginCredId" ]; then
+        pluginCredId="${INPUT_PLUGIN_CREDENTIALS_ID_ARR[$p]-}"
+      fi
+      if [ -n "$pluginCredId" ]; then
+        c="$pluginCredId" yq -i '(.plugins[] | select(.id == env(p)).credentialsId) = strenv(c)' "$targetFile"
+      fi
+    fi
+  done
+}
+
 createPluginCatalogAndPluginsYaml() {
   local pluginListToConsider=
   if [ "${SKIP_PROCESS_DEPENDENCIES_CATALOG_ONLY:-}" -eq 1 ]; then
@@ -1090,6 +1323,8 @@ createPluginCatalogAndPluginsYaml() {
   targetFile="${TARGET_PLUGIN_CATALOG_OFFLINE}"
   touch "${targetFile}"
   yq -i '{ "type": "plugin-catalog", "version": "1", "name": strenv(PLUGIN_CATALOG_NAME), "displayName": strenv(PLUGIN_CATALOG_DISPLAY_NAME_OFFLINE), "configurations": [ { "description": strenv(descriptionVer), "prerequisites": { "productVersion": strenv(productVersion) }, "includePlugins": {}}]}' "${targetFile}"
+  unset THIRD_PARTY_PLUGIN_URLS_ARR
+  declare -g -A THIRD_PARTY_PLUGIN_URLS_ARR
   # Add the custom plugins first
   for pluginName in "${ANNOTATION_CUSTOM_PLUGINS_ARR[@]}"; do
     # accounting for custom plugins
@@ -1097,6 +1332,7 @@ createPluginCatalogAndPluginsYaml() {
     customVersion="${ANNOTATION_CUSTOM_VERSION_PREFIX_ARR[$pluginName]-}"
     if [ -n "$customUrl" ]; then
       addEntry "$pluginName" "url" "$customUrl" "$targetFile"
+      THIRD_PARTY_PLUGIN_URLS_ARR["$pluginName"]="$customUrl"
     else
       warn "Custom plugin found without a custom url."
       if [ -n "${PLUGIN_CATALOG_OFFLINE_URL_BASE:-}" ]; then
@@ -1107,6 +1343,7 @@ createPluginCatalogAndPluginsYaml() {
         pluginUrl=$(echo "${PLUGIN_CATALOG_OFFLINE_URL_BASE_DEFAULT}" | $SEDCMD -e "s/PNAME/${pluginName}/g" -e "s/PVERSION/${customVersion}/g")
       fi
       addEntry "$pluginName" "url" "$pluginUrl" "$targetFile"
+      THIRD_PARTY_PLUGIN_URLS_ARR["$pluginName"]="$pluginUrl"
     fi
   done
   for pluginName in $NON_CAP_PLUGINS; do
@@ -1147,6 +1384,7 @@ createPluginCatalogAndPluginsYaml() {
     fi
     addEntry "$pluginName" "url" "$pluginUrl" "$targetFile"
     addEntrySha256 "$pluginName" "$targetFile"
+    THIRD_PARTY_PLUGIN_URLS_ARR["$pluginName"]="$pluginUrl"
   done
 
   # are we currently processing multi-versions?
@@ -1185,6 +1423,9 @@ createPluginCatalogAndPluginsYaml() {
 
   # sanitize the final files for comparing later on
   yq -i '.plugins|=sort_by(.id)|... comments=""' "${TARGET_PLUGINS_YAML}"
+  if [ "${CASC_VERSION}" -eq 2 ]; then
+    formatCasC2PluginsYaml
+  fi
   yq -i '.configurations[0].includePlugins|=sort_keys(..)|... comments=""' "${TARGET_PLUGIN_CATALOG}"
   yq -i '.configurations[0].includePlugins|=sort_keys(..)|... comments=""' "${TARGET_PLUGIN_CATALOG_OFFLINE}"
   cp "${TARGET_PLUGINS_YAML}" "${TARGET_PLUGINS_YAML_SANITIZED}"
@@ -1206,7 +1447,7 @@ Plugin Categories:
   bst - installed by default
   dep - installed as dependency
   src - used as a source plugin for this list
-${CHECK_CVES_STR}"
+${CHECK_CVES_STR}${PLUGIN_YAML_INCLUDE_URLS_STR}"
   HEADER="${PLUGIN_YAML_CUSTOM_HEADER:-"${DEFAULT_HEADER}"}"
 
   # yq v4.4x no longer adds a new line between header and doc
@@ -1237,6 +1478,10 @@ ${CHECK_CVES_STR}"
       considerForPotentialRemoval="$considerForPotentialRemoval $p "
     elif [[ "$pStr" =~ bst ]]; then
       considerForPotentialRemoval="$considerForPotentialRemoval $p "
+    fi
+    if [ "${PLUGIN_YAML_INCLUDE_URLS}" -eq 1 ]; then
+      pluginUrl="${ANNOTATION_CUSTOM_URL_PREFIX_ARR[$p]:-${TARGET_UC_ONLINE_ALL_WITH_URL_ARR[$p]:-}}"
+      [ -z "$pluginUrl" ] || pStr="${pStr} url:${pluginUrl}"
     fi
     case "${PLUGIN_YAML_COMMENTS_STYLE}" in
       line)
