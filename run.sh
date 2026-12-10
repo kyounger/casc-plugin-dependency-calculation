@@ -1004,7 +1004,7 @@ processDepTree() {
   local directPrefix="${2:-}"
   local parentPrefix="${3:-}"
   local depList=
-  depList=$($SEDCMD -n "s/^${p}:\(.*\)/\1/p" $DEPS_FILES | xargs)
+  depList=$($SEDCMD -n "s/^${p}:\(.*\)/\1/p" "$DEPS_FILES" | xargs)
   if [[ -n "${TARGET_PLUGIN_DEPS_PROCESSED_TREE_SINGLE_LINE_ARR_FINISHED[$p]-}" ]]; then
     debug "Already processed plugin '$p' ($directPrefix) ($parentPrefix) ($depList)"
     return 0
@@ -1097,7 +1097,7 @@ processDeps() {
         debug "${indent}Result - add third-party plugin: $p"
         TARGET_PLUGIN_DEPENDENCY_RESULTS_ARR["$p"]="$p"
       fi
-      for dep in $($SEDCMD -n "s/^${p}:\(.*\)/\1/p" $DEPS_FILES | xargs); do
+      for dep in $($SEDCMD -n "s/^${p}:\(.*\)/\1/p" "$DEPS_FILES" | xargs); do
         # record ALL non-top-level plugins as dependencies for the categorisation afterwards
         if ! isProcessedDepNonTopLevel "$dep"; then
           TARGET_PLUGIN_DEPS_PROCESSED_NON_TOP_LEVEL_ARR[$dep]="$dep"
@@ -1237,7 +1237,8 @@ formatCasC2PluginsYaml() {
   fi
 
   # Populate 3rd-party plugin entries with either Maven GAV (when repository mode is used without -D) or direct URL
-  local p gav groupId pluginVersion pluginCredId
+  local -x p
+  local gav groupId pluginVersion pluginCredId
   for p in $(yq '.plugins[].id' "$targetFile"); do
     if [[ -n "${THIRD_PARTY_PLUGIN_URLS_ARR[$p]-}" ]]; then
       if [ -n "${CASC_REPOSITORY_ID:-}" ] && [ -z "${PLUGIN_CATALOG_OFFLINE_URL_BASE:-}" ] && [ -z "${ANNOTATION_CUSTOM_URL_PREFIX_ARR[$p]-}" ]; then
@@ -1245,7 +1246,7 @@ formatCasC2PluginsYaml() {
         if [ -n "$gav" ]; then
           groupId="${gav%%:*}"
           pluginVersion="${ANNOTATION_CUSTOM_VERSION_PREFIX_ARR[$p]:-${TARGET_UC_ONLINE_ALL_WITH_VERSION_ARR[$p]}}"
-          p="$p" g="$groupId" v="$pluginVersion" r="$CASC_REPOSITORY_ID" \
+          g="$groupId" v="$pluginVersion" r="$CASC_REPOSITORY_ID" \
             yq -i 'with(.plugins[] | select(.id == env(p)); .groupId = strenv(g) | .version = strenv(v) | .repositoryId = strenv(r))' "$targetFile"
           continue
         else
@@ -1253,9 +1254,9 @@ formatCasC2PluginsYaml() {
         fi
       fi
 
-      p="$p" u="${THIRD_PARTY_PLUGIN_URLS_ARR[$p]}" yq -i '(.plugins[] | select(.id == env(p)).url) = strenv(u)' "$targetFile"
+      u="${THIRD_PARTY_PLUGIN_URLS_ARR[$p]}" yq -i '(.plugins[] | select(.id == env(p)).url) = strenv(u)' "$targetFile"
       if [ -n "${WITH_SHA256:-}" ] && ! hasCustomAnnotation "$p" && [[ -n "${TARGET_UC_ONLINE_ALL_WITH_SHA256_ARR[$p]-}" ]]; then
-        p="$p" s="${TARGET_UC_ONLINE_ALL_WITH_SHA256_ARR[$p]}" yq -i '(.plugins[] | select(.id == env(p)).sha256) = strenv(s)' "$targetFile"
+        s="${TARGET_UC_ONLINE_ALL_WITH_SHA256_ARR[$p]}" yq -i '(.plugins[] | select(.id == env(p)).sha256) = strenv(s)' "$targetFile"
       fi
       pluginCredId="${CASC_PLUGIN_CREDENTIALS_ID:-}"
       if [ -z "$pluginCredId" ] && { [ -z "${CASC_REPOSITORY_ID:-}" ] || [ -n "${PLUGIN_CATALOG_OFFLINE_URL_BASE:-}" ]; }; then
@@ -1265,7 +1266,7 @@ formatCasC2PluginsYaml() {
         pluginCredId="${INPUT_PLUGIN_CREDENTIALS_ID_ARR[$p]-}"
       fi
       if [ -n "$pluginCredId" ]; then
-        p="$p" c="$pluginCredId" yq -i '(.plugins[] | select(.id == env(p)).credentialsId) = strenv(c)' "$targetFile"
+        c="$pluginCredId" yq -i '(.plugins[] | select(.id == env(p)).credentialsId) = strenv(c)' "$targetFile"
       fi
     fi
   done
