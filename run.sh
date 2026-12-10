@@ -1254,7 +1254,7 @@ formatCasC2PluginsYaml() {
       fi
 
       p="$p" u="${THIRD_PARTY_PLUGIN_URLS_ARR[$p]}" yq -i '(.plugins[] | select(.id == env(p)).url) = strenv(u)' "$targetFile"
-      if [ -n "${WITH_SHA256:-}" ] && [[ -n "${TARGET_UC_ONLINE_ALL_WITH_SHA256_ARR[$p]-}" ]]; then
+      if [ -n "${WITH_SHA256:-}" ] && ! hasCustomAnnotation "$p" && [[ -n "${TARGET_UC_ONLINE_ALL_WITH_SHA256_ARR[$p]-}" ]]; then
         p="$p" s="${TARGET_UC_ONLINE_ALL_WITH_SHA256_ARR[$p]}" yq -i '(.plugins[] | select(.id == env(p)).sha256) = strenv(s)' "$targetFile"
       fi
       pluginCredId="${CASC_PLUGIN_CREDENTIALS_ID:-}"
